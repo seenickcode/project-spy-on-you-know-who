@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Santa Cam</title>
+<style>
+:root{color-scheme:dark;--ink:#fbf0d5;--dim:#cdb994;--gold:#ffc24a;--red:#d5322b;--plastic:#1d1916;--line:#54463a;--wood:#6d3f20}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#7d1a1c;color:var(--ink);font:16px/1.45 Futura,"Trebuchet MS",sans-serif}
+#bulbs{position:relative;height:58px;overflow:hidden;background:#173f2b}
+#bulbs::before{content:"";position:absolute;inset:0 0 auto;height:10px;border-bottom:3px solid #0a2015}
+#bulbs i{position:absolute;top:11px;width:15px;height:27px;border-radius:45% 45% 50% 50%/30% 30% 70% 70%;background:var(--c);box-shadow:0 0 16px var(--c);animation:blink 2.4s steps(1) infinite}
+#bulbs i::before{content:"";position:absolute;left:3px;top:-6px;width:9px;height:8px;background:#0a2015}
+@keyframes blink{50%{filter:brightness(.45);box-shadow:none}}
+@media(prefers-reduced-motion:reduce){#bulbs i{animation:none}}
+.top{background:#173f2b;padding:4px 16px 18px;display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center;justify-content:center;border-bottom:6px solid var(--ink)}
+h1{margin:0;line-height:0}#logo{height:42px;image-rendering:pixelated}
+h2{font-size:17px;margin:0 0 6px}
+#status{font-size:18px}#status.rec{background:var(--red);padding:2px 12px;border-radius:4px;color:#fff}
+main{max-width:1160px;margin:auto;padding:28px 16px;display:grid;gap:28px}
+#tv{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;padding:22px;border-radius:10px;border:3px solid #35190a;
+ background:repeating-linear-gradient(91deg,#0000 0 9px,#35190a55 9px 11px,#0000 11px 23px,#a0683344 23px 25px),var(--wood);box-shadow:0 12px 0 -4px #35190a,0 22px 30px #0008}
+#bezel{background:#0c0a09;padding:18px;border-radius:26px;border:2px solid #b9a27a}
+#stage{position:relative;border-radius:22px;overflow:hidden;background:#000;aspect-ratio:16/9}
+#cam,#view,#grid{position:absolute;inset:0;width:100%;height:100%}
+#cam{object-fit:cover}
+#grid{cursor:crosshair;touch-action:none}
+.dim{color:var(--dim);font-size:14px;margin:8px 0}
+aside{background:var(--plastic);border:2px solid #b9a27a;border-radius:10px;padding:16px;display:grid;gap:16px;align-content:start}
+label{display:block;margin-bottom:12px}
+label output{float:right;color:var(--gold)}
+input[type=range]{width:100%;accent-color:var(--gold)}input[type=checkbox]{accent-color:var(--gold)}
+button{font:inherit;color:var(--ink);background:#3b322b;border:0;border-bottom:4px solid #0c0a09;border-radius:5px;padding:8px 13px;cursor:pointer}
+button:hover{background:#4d4239}button:active{transform:translateY(2px);border-bottom-width:2px}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#arm{width:100%;font-size:20px;padding:13px;background:#23804a;color:#fff}
+#arm.on{background:var(--red)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#meter{height:14px;background:#2a221c;position:relative;overflow:hidden;margin-top:14px}
+#bar{height:100%;width:0;background:#4fd07c}#bar.hit{background:#ff5a4c}
+#meter::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,#0000 0 10px,#0c0a09 10px 13px)}
+#mark{position:absolute;z-index:1;top:0;bottom:0;left:50%;width:3px;background:#fff}
+#clips{background:var(--plastic);border-radius:10px;padding:18px;border:3px solid #35190a}
+#clips header{display:flex;gap:16px;align-items:center;margin-bottom:14px}#clips h2{margin:0;font-size:20px}
+#list{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.tape{text-align:left;background:#0b0a0a;padding:12px 12px 16px;border:1px solid #4a4038;border-bottom:5px solid #000}
+.tape span{display:block;background:#fbf0d5;color:#1d2a66;padding:5px 10px;border-top:7px solid var(--red);box-shadow:inset 0 4px #e9892f,inset 0 8px #2b8a57;padding-top:13px;font:700 19px/1.3 "Bradley Hand","Marker Felt",cursive}
+.tape small{display:block;color:var(--dim);margin-top:8px}
+#player{width:100%;max-height:70vh;background:#000;margin-bottom:14px}
+#night{position:fixed;inset:0;z-index:9;background:#000;color:#7d6430;display:grid;place-items:center;text-align:center;font-size:24px;cursor:none}
+#error{background:#fbf0d5;color:#7d1a1c;border-left:10px solid var(--red);padding:10px 14px}
+@media(max-width:860px){#tv{grid-template-columns:minmax(0,1fr);padding:12px}#bezel{padding:10px}}
+</style>
+</head>
+<body>
+<div id="bulbs" aria-hidden="true"></div>
+<div class="top"><h1><canvas id="logo" role="img" aria-label="Santa Cam"></canvas></h1><span id="status" role="status">Starting the camera…</span></div>
+<main>
+  <div id="error" role="alert" hidden></div>
+  <div id="tv">
+  <section id="bezel">
+    <div id="stage"><video id="cam" autoplay muted playsinline></video><canvas id="view"></canvas><canvas id="grid"></canvas></div>
+    <div id="meter"><div id="bar"></div><div id="mark"></div></div>
+    <p class="dim">The bar shows movement. Past the white line counts as Santa. Gold squares are what's moving right now.</p>
+  </section>
+  <aside>
+    <div><button id="arm" disabled>Start watching</button>
+      <p class="dim">You get 5 seconds to leave the room, then the screen goes black. Click to bring it back.</p></div>
+    <div>
+      <label>Sensitivity <output id="sensOut"></output><input id="sens" type="range" min="1" max="10"></label>
+      <label>Stop after no movement for <output id="quietOut"></output><input id="quiet" type="range" min="5" max="120" step="5"></label>
+      <label><input id="sound" type="checkbox"> Record sound</label>
+    </div>
+    <div><h2>Twinkling lights</h2>
+      <p class="dim">Blinking lights look like movement. Drag over them to ignore that spot, or have it find them while nobody is moving.</p>
+      <div class="row"><button id="learn">Find them for me</button><button id="clear">Clear</button></div></div>
+  </aside>
+  </div>
+  <section id="clips">
+    <header><h2>Home movies</h2><button id="reveal">Show in Finder</button></header>
+    <video id="player" controls playsinline hidden></video>
+    <div id="list"></div>
+  </section>
+</main>
+<div id="night" hidden></div>
+<script>
+const $ = id => document.getElementById(id);
+const COLS = 32, ROWS = 18, W = 160, H = 90;   // motion is judged on a 32x18 grid
+const TICK = 200, LEAVE = 5, PREROLL = 8000, MAX_CLIP = 10 * 60000;
+const HEAD = {'X-Santa-Cam': '1'};
+
+const saved = JSON.parse(localStorage.santa || '{}');
+const cfg = {sens: 6, quiet: 20, sound: true, ignore: [], ...saved};
+const ignore = new Set(cfg.ignore);
+const save = () => { cfg.ignore = [...ignore]; localStorage.santa = JSON.stringify(cfg); };
+
+let stream, frames = [], moving = new Set(), streak = 0, warmUntil = 0;
+let mode = 'idle', watchAt = 0, lastMotion = 0, learnUntil = 0, learned = new Set();
+let pool = [], active = null, saveFailed = false, restarting = false;
+
+/* ---------- camera ---------- */
+function showError(msg) { $('error').textContent = msg; $('error').hidden = !msg; }
+
+async function startCamera() {
+  if (restarting) return;
+  restarting = true;
+  finishClip(); pool.forEach(discard); pool = [];
+  stream?.getTracks().forEach(t => t.stop());
+  stream = null; frames = [];
+  const video = {width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 15, max: 30}};
+  try {
+    let s;
+    try { s = await navigator.mediaDevices.getUserMedia({video, audio: cfg.sound}); }
+    catch (e) {
+      if (!cfg.sound) throw e;
+      s = await navigator.mediaDevices.getUserMedia({video});   // no microphone: film silently
+    }
+    stream = s;
+    s.getTracks().forEach(t => t.onended = () => { if (stream === s) stream = null; });
+    $('cam').srcObject = s;
+    await $('cam').play();
+    warmUntil = Date.now() + 3000;    // let auto-exposure settle
+    $('arm').disabled = false;
+    showError('');
+  } catch (e) {
+    stream = null;
+    showError(`Can't use the camera (${e.name}). Allow it in the browser's address bar and in System Settings > Privacy & Security > Camera. Trying again every few seconds.`);
+  }
+  restarting = false;
+}
+
+/* ---------- 1980s camcorder ----------
+   `tape` is what gets recorded. `view` is the same picture on the page, with its real
+   REC/STBY state. Motion detection uses the clean camera picture, never this one. */
+const TW = 640, TH = 360, FPS = 15;
+const layer = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d', {alpha: true}); };
+const tape = layer(TW, TH), luma = layer(TW / 2, TH), chroma = layer(64, 120), lines = layer(TW, TH), noise = layer(TW * 2, TH * 2);
+const view = $('view').getContext('2d'); $('view').width = TW; $('view').height = TH;
+const tapeTrack = tape.canvas.captureStream(FPS).getVideoTracks()[0];
+
+lines.fillStyle = 'rgba(0,0,0,.2)';
+for (let y = 0; y < TH; y += 3) lines.fillRect(0, y, TW, 1);
+for (let i = 0; i < 26000; i++) {
+  noise.fillStyle = `rgba(${Math.random() < .5 ? '255,255,255' : '0,0,0'},${Math.random() * .22})`;
+  noise.fillRect(Math.random() * TW * 2, Math.random() * TH * 2, 2 + Math.random() * 5, 1.5);
+}
+
+// Fill the frame without stretching, whatever shape the camera is.
+function drawCam(g, w, h) {
+  const v = $('cam'), vw = v.videoWidth, vh = v.videoHeight, sw = Math.min(vw, vh * 16 / 9), sh = sw * 9 / 16;
+  g.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, w, h);
+}
+
+// 5x7 on-screen-display lettering: five column bytes per character, top bit lowest.
+const FONT = {};
+('0 3E5149453E 1 00427F4000 2 4261514946 3 2141454B31 4 1814127F10 5 2745454539 6 3C4A494930 7 0171090503 8 3649494936 9 064949291E ' +
+ 'A 7E1111117E B 7F49494936 C 3E41414122 D 7F4141221C E 7F49494941 F 7F09090901 G 3E4149497A H 7F0808087F I 00417F4100 J 2040413F01 ' +
+ 'K 7F08142241 L 7F40404040 M 7F020C027F N 7F0408107F O 3E4141413E P 7F09090906 Q 3E4151215E R 7F09192946 S 4649494931 T 01017F0101 ' +
+ 'U 3F4040403F V 1F2040201F W 3F4038403F X 6314081463 Y 0708700807 Z 6151494543 : 0036360000 . 0060600000')
+  .split(' ').forEach((v, i, a) => { if (i % 2) FONT[a[i - 1]] = v.match(/../g).map(h => parseInt(h, 16)); });
+function pixels(g, text, x, y, size, color) {
+  g.fillStyle = color;
+  [...text].forEach((ch, n) => FONT[ch]?.forEach((bits, cx) => {
+    for (let cy = 0; cy < 7; cy++) if (bits >> cy & 1) g.fillRect(x + (n * 6 + cx) * size, y + cy * size, size, size);
+  }));
+}
+function osd(g, text, x, y, color = '#f4f4ea') { pixels(g, text, x + 2, y + 2, 3, 'rgba(0,0,0,.75)'); pixels(g, text, x, y, 3, color); }
+
+function shift(y, h, dx) { tape.drawImage(tape.canvas, 0, y, TW, h, dx, y, TW, h); }
+
+function film() {
+  const now = Date.now(), d = new Date(now), g = tape;
+  // VHS: soft picture, with even blurrier colour that smears to the right
+  drawCam(luma, TW / 2, TH); drawCam(chroma, 64, 120);
+  g.globalCompositeOperation = 'source-over'; g.drawImage(luma.canvas, 0, 0, TW, TH);
+  g.globalCompositeOperation = 'color'; g.drawImage(chroma.canvas, 7, 1, TW, TH);
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = 'rgba(255,120,60,.05)'; g.fillRect(0, 0, TW, TH);
+  g.drawImage(noise.canvas, -Math.random() * TW, -Math.random() * TH);
+  // a tracking wobble rolls up the picture every so often
+  const roll = now % 14000;
+  if (roll < 900) {
+    const y = Math.round(TH - roll / 900 * TH);
+    for (let i = 0; i < 6; i++) shift(Math.min(TH - 4, y + i * 4), 4, Math.random() * 22 - 6);
+    g.fillStyle = 'rgba(255,255,255,.55)';
+    for (let i = 0; i < 14; i++) g.fillRect(Math.random() * TW, y + Math.random() * 24, 8 + Math.random() * 40, 1.5);
+  }
+  for (let y = TH - 9; y < TH; y += 3) shift(y, 3, 10 + Math.random() * 16);   // torn bottom edge
+  g.drawImage(lines.canvas, 0, 0);
+
+  const two = n => String(n).padStart(2, '0');
+  osd(g, `${d.getHours() < 12 ? 'AM' : 'PM'} ${String(d.getHours() % 12 || 12).padStart(2)}:${two(d.getMinutes())}:${two(d.getSeconds())}`, 28, TH - 72);
+  osd(g, `${'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ')[d.getMonth()]}.${String(d.getDate()).padStart(2)} ${d.getFullYear()}`, 28, TH - 44);
+  osd(g, 'SP', TW - 122, 24);
+  g.fillStyle = '#f4f4ea'; g.fillRect(TW - 72, 24, 40, 21); g.fillRect(TW - 32, 30, 4, 9);
+  g.fillStyle = '#222'; g.fillRect(TW - 69, 27, 34, 15);
+  g.fillStyle = '#f4f4ea'; for (let i = 0; i < 3; i++) g.fillRect(TW - 67 + i * 11, 29, 8, 11);
+
+  view.drawImage(tape.canvas, 0, 0);
+  const rec = c => { osd(c, 'REC', 50, 24); if (now % 1000 < 600) { c.fillStyle = '#ff3426'; c.beginPath(); c.arc(36, 35, 8, 0, 7); c.fill(); } };
+  if (active) rec(view); else osd(view, 'STBY', 28, 24);
+  rec(tape);
+}
+
+/* ---------- motion ---------- */
+const small = new OffscreenCanvas(W, H).getContext('2d', {willReadFrequently: true});
+
+function readCells() {
+  drawCam(small, W, H);
+  const d = small.getImageData(0, 0, W, H).data, cells = new Float32Array(COLS * ROWS);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    cells[(y / 5 | 0) * COLS + (x / 5 | 0)] += (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11) / 25;
+  }
+  return cells;
+}
+
+const needed = () => Math.max(2, 9 - cfg.sens);
+
+function detect() {
+  frames.push(readCells());
+  if (frames.length < 4) return false;
+  const now = frames.at(-1), old = frames.shift();
+  const diff = now.map((v, i) => v - old[i]);
+  const drift = [...diff].sort((a, b) => a - b)[diff.length >> 1];   // whole picture got brighter/darker
+  const limit = 22 - cfg.sens * 2;
+  moving = new Set();
+  diff.forEach((v, i) => { if (Math.abs(v - drift) > limit) moving.add(i); });
+  if (Date.now() < learnUntil) moving.forEach(i => learned.add(i));
+  let count = 0;
+  moving.forEach(i => { if (!ignore.has(i)) count++; });
+  if (Date.now() < warmUntil) count = 0;
+  $('bar').style.width = Math.min(100, count / needed() * 50) + '%';
+  $('bar').className = count >= needed() ? 'hit' : '';
+  streak = count >= needed() ? streak + 1 : 0;
+  return streak >= 2;
+}
+
+/* ---------- recording ----------
+   While watching, overlapping recorders run in memory. When something moves, the
+   oldest is kept, so the clip begins several seconds before the movement. */
+const TYPE = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm']
+  .find(t => MediaRecorder.isTypeSupported(t));
+
+function newRecorder() {
+  const r = {rec: new MediaRecorder(new MediaStream([tapeTrack, ...stream.getAudioTracks()]), {mimeType: TYPE, videoBitsPerSecond: 2e6}), born: Date.now(), chunks: [], name: null, offset: 0, queue: Promise.resolve()};
+  r.rec.ondataavailable = e => {
+    if (r.dead || !e.data.size) return;
+    if (r.name) upload(r, e.data); else r.chunks.push(e.data);
+  };
+  r.rec.onstop = () => {
+    pool = pool.filter(p => p !== r);
+    if (active === r) active = null;
+    if (r.name) r.queue.then(loadClips);
+  };
+  r.rec.start(1000);
+  return r;
+}
+function stopRec(r) { if (r.rec.state !== 'inactive') r.rec.stop(); }
+function discard(r) { r.dead = true; r.chunks = []; stopRec(r); }
+
+function upload(r, blob) {
+  const offset = r.offset;
+  r.offset += blob.size;
+  r.queue = r.queue.then(async () => {
+    for (;;) {
+      try {
+        const res = await fetch(`/api/clips/${r.name}?offset=${offset}`, {method: 'POST', headers: HEAD, body: blob});
+        if (res.ok) { if (saveFailed) { saveFailed = false; showError(''); } return; }
+      } catch {}
+      saveFailed = true;
+      showError('Clips are not being saved. Check that the Santa Cam terminal window is still open and the disk is not full.');
+      await new Promise(f => setTimeout(f, 2000));
+    }
+  });
+}
+
+function keep(r) {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  r.name = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}.${TYPE.includes('mp4') ? 'mp4' : 'webm'}`;
+  r.kept = Date.now();
+  r.chunks.splice(0).forEach(b => upload(r, b));
+  active = r;
+}
+
+function startClip() {
+  const r = pool.shift() || newRecorder();
+  pool.forEach(discard); pool = [];
+  keep(r);
+}
+function finishClip() { if (active) { const r = active; active = null; stopRec(r); } }
+
+function keepPool() {
+  const now = Date.now();
+  if (!pool.length || now - pool.at(-1).born >= PREROLL) pool.push(newRecorder());
+  if (pool.length > 1 && now - pool[1].born >= PREROLL - TICK) discard(pool.shift());
+}
+
+/* ---------- main loop ---------- */
+let retryAt = 0;
+function tick() {
+  const now = Date.now();
+  if (!stream) {
+    if (!restarting && now > retryAt) { retryAt = now + 5000; startCamera(); }
+    return draw();
+  }
+  if ($('cam').readyState < 2) return;
+  const motion = detect();
+
+  if (learnUntil && now >= learnUntil) {
+    learnUntil = 0;
+    for (const i of learned) {           // include the glow around each light
+      const x = i % COLS, y = i / COLS | 0;
+      for (let a = Math.max(0, y - 1); a <= Math.min(ROWS - 1, y + 1); a++)
+        for (let b = Math.max(0, x - 1); b <= Math.min(COLS - 1, x + 1); b++) ignore.add(a * COLS + b);
+    }
+    save();
+    $('learn').disabled = false; $('learn').textContent = 'Find them for me';
+  }
+  if (mode === 'leaving' && now >= watchAt) mode = 'watching';
+  if (mode === 'watching') {
+    if (motion) lastMotion = now;
+    if (active) {
+      if (now - lastMotion > cfg.quiet * 1000) finishClip();
+      else if (now - active.kept > MAX_CLIP) { const old = active; keep(newRecorder()); stopRec(old); }
+    } else if (motion) startClip();
+    else keepPool();
+  }
+  draw();
+}
+
+function draw() {
+  const c = $('grid'), g = c.getContext('2d');
+  c.width = COLS * 20; c.height = ROWS * 20;
+  const box = (i, fill) => { g.fillStyle = fill; g.fillRect(i % COLS * 20 + 1, (i / COLS | 0) * 20 + 1, 18, 18); };
+  ignore.forEach(i => box(i, 'rgba(10,20,16,.65)'));
+  moving.forEach(i => { if (!ignore.has(i)) box(i, 'rgba(240,189,91,.5)'); });
+  const secs = Math.ceil((watchAt - Date.now()) / 1000);
+  const text = !stream ? 'No camera' : active ? 'Recording' : mode === 'watching' ? 'Watching for Santa'
+    : mode === 'leaving' ? `Watching starts in ${secs}s` : 'Camera ready, not watching yet';
+  if ($('status').textContent !== text) $('status').textContent = text;
+  $('status').className = active ? 'rec' : '';
+  // Errors show on the black screen too; otherwise it stays fully dark once watching.
+  $('night').textContent = !$('error').hidden ? $('error').textContent
+    : mode === 'leaving' ? `Off to bed! Watching starts in ${secs}` : '';
+  $('arm').textContent = mode === 'idle' ? 'Start watching' : 'Stop watching';
+  $('arm').className = mode === 'idle' ? '' : 'on';
+}
+
+/* ---------- controls ---------- */
+$('arm').onclick = () => {
+  if (mode === 'idle') {
+    mode = 'leaving'; watchAt = Date.now() + LEAVE * 1000;
+    $('player').pause(); $('night').hidden = false;
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  } else {
+    mode = 'idle'; finishClip(); pool.forEach(discard); pool = [];
+  }
+  draw();
+};
+$('night').onclick = () => { $('night').hidden = true; if (document.fullscreenElement) document.exitFullscreen(); };
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) $('night').hidden = true; });
+addEventListener('beforeunload', e => { if (mode !== 'idle') e.preventDefault(); });
+
+const labels = () => { $('sensOut').textContent = cfg.sens; $('quietOut').textContent = cfg.quiet + 's'; };
+$('sens').value = cfg.sens; $('quiet').value = cfg.quiet; $('sound').checked = cfg.sound; labels();
+$('sens').oninput = e => { cfg.sens = +e.target.value; labels(); save(); };
+$('quiet').oninput = e => { cfg.quiet = +e.target.value; labels(); save(); };
+$('sound').onchange = e => { cfg.sound = e.target.checked; save(); startCamera(); };
+
+let paint = null;
+const cellAt = e => {
+  const b = $('grid').getBoundingClientRect();
+  const x = Math.floor((e.clientX - b.left) / b.width * COLS), y = Math.floor((e.clientY - b.top) / b.height * ROWS);
+  return x >= 0 && y >= 0 && x < COLS && y < ROWS ? y * COLS + x : null;
+};
+const brush = e => { const i = cellAt(e); if (i !== null) paint ? ignore.add(i) : ignore.delete(i); };
+$('grid').onpointerdown = e => { $('grid').setPointerCapture(e.pointerId); paint = !ignore.has(cellAt(e)); brush(e); };
+$('grid').onpointermove = e => { if (paint !== null) brush(e); };
+$('grid').onpointerup = $('grid').onpointercancel = () => { paint = null; save(); };
+$('learn').onclick = () => { learned = new Set(); learnUntil = Date.now() + 20000; $('learn').disabled = true; $('learn').textContent = 'Hold still, 20 seconds…'; };
+$('clear').onclick = () => { ignore.clear(); save(); };
+
+/* ---------- clips ---------- */
+async function loadClips() {
+  let clips; try { clips = await (await fetch('/api/clips')).json(); } catch { return; }
+  $('list').replaceChildren(...clips.map(c => {
+    const b = document.createElement('button'), s = document.createElement('small');
+    const [day, time] = c.name.split('.')[0].split('_');
+    const label = document.createElement('span');
+    b.className = 'tape';
+    label.textContent = new Date(`${day}T${time.replaceAll('-', ':')}`).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit'});
+    s.textContent = (c.size / 1e6).toFixed(1) + ' MB';
+    b.append(label, s);
+    b.onclick = () => { $('player').hidden = false; $('player').src = '/clips/' + c.name; $('player').play(); };
+    return b;
+  }));
+  if (!clips.length) $('list').textContent = 'No tapes yet.';
+}
+$('reveal').onclick = () => fetch('/api/reveal', {method: 'POST', headers: HEAD});
+
+loadClips();
+// A worker's timer isn't slowed down when the window is in the background.
+let beat = 0;
+new Worker(URL.createObjectURL(new Blob([`setInterval(()=>postMessage(0),${1000 / FPS})`]))).onmessage = () => {
+  if (stream && $('cam').readyState >= 2) film();
+  if (beat++ % Math.round(TICK * FPS / 1000) === 0) tick();
+};
+
+/* ---------- decorations ---------- */
+{
+  const logo = $('logo'), g = (logo.width = 9 * 6 * 4 + 4, logo.height = 32, logo.getContext('2d'));
+  pixels(g, 'SANTA CAM', 4, 4, 4, '#d5322b'); pixels(g, 'SANTA CAM', 0, 0, 4, '#fbf0d5');
+  const colors = ['#ff4136', '#ffb52e', '#39c46a', '#4a8dff', '#ff7a2f'];
+  for (let i = 0; i < 60; i++) {
+    const b = document.createElement('i');
+    b.style.cssText = `left:${i * 46 + 14}px;--c:${colors[i % 5]};animation-delay:${-(i * 7 % 5) * .48}s`;
+    $('bulbs').append(b);
+  }
+  // Christmas sweater, one character per stitch
+  const rows = ['w...w...w...w...', '.w.w.w.w.w.w.w.w', '..w...w...w...w.', '................', 'gggggggggggggggg', '................',
+    '.......w........', '....w..w..w.....', '.....w.w.w......', '......www.......', '...wwwwwwwww....', '......www.......', '.....w.w.w......', '....w..w..w.....', '.......w........',
+    '................', 'gggggggggggggggg', '................', '.......g........', '......ggg.......', '.....ggggg......', '......ggg.......', '....ggggggg.....', '...ggggggggg....', '.......w........', '................'];
+  const k = layer(16 * 8, rows.length * 7);
+  rows.forEach((r, y) => [...r].forEach((c, x) => {
+    k.strokeStyle = {w: '#e6d3ac', g: '#1f5a3b', '.': '#8f2123'}[c]; k.lineWidth = 3;
+    k.beginPath(); k.moveTo(x * 8 + 1, y * 7 + 1); k.lineTo(x * 8 + 4, y * 7 + 5); k.lineTo(x * 8 + 7, y * 7 + 1); k.stroke();
+  }));
+  document.body.style.backgroundImage = `url(${k.canvas.toDataURL()})`;
+}
+</script>
+</body>
+</html>
